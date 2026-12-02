@@ -1,78 +1,38 @@
 # =============================================================================
-#  LEAF LAB — EXPORT FINE-TUNED WEIGHTS (paste as a new cell in Colab)
-# =============================================================================
+#  LEAF LAB — EXPORT *TRAINED* WEIGHTS
+#  Paste this cell at the END of the notebook, after the data / folds / model
+#  helpers have run. It retrains the folds you select and saves the trained
+#  state_dicts. It never saves a freshly instantiated model.
 #
-#  Why this cell: the training notebook only saved predictions (*_fold*.npz).
-#  It deleted each model after the fold, so there are no state_dicts to load.
-#  This cell retrains the folds you ask for and saves one .pt per fold, in the
-#  exact format the dashboard expects. It resumes: folds already exported are
-#  skipped.
-#
-#  WHERE TO RUN IT
-#  ---------------
-#  Paste this cell at the END of Computer_Vision_Project_v5.ipynb, in the SAME
-#  Colab runtime, AFTER these cells have run:
-#     - configuration / Drive mount
-#     - dataset manifest + folds
-#     - model helpers (make_model, train_one, predict, loader, M, folds, ...)
-#  It does NOT need the earlier models: it builds fresh ones from ImageNet
-#  weights and trains only the folds that are missing from EXPORT_DIR.
-#
-#  WHAT YOU GET
-#  ------------
-#  /content/gdrive/MyDrive/compvision/results/weights/
-#      VGG16-BN_fold0.pt ... VGG16-BN_fold4.pt
-#  and a ZIP: /content/leaf-lab-weights.zip
-#
-#  Then either:
-#    - copy the .pt files into  D:\results\weights\   (simplest), or
-#    - open the dashboard -> "Tester une image" -> "Importer des poids"
-#      and drop the ZIP there.
-#
-#  Only ONE model is needed to test an image. VGG16-BN is the best single
-#  model (CV 98.20 %) and takes ~26 min for 5 folds on a T4.
+#  Start with VGG16-BN: best single model, ~26 min for 5 folds on a T4.
+#  Set EXPORT_JOINT = True if you also want the joint attention model (~99 min).
 # =============================================================================
 
+import gc
 import os
-import shutil
 import time
+import zipfile
 from pathlib import Path
 
 import torch
 
 # ---------------------------------------------------------------------------
-# 1. What to export
+# 1. Settings
 # ---------------------------------------------------------------------------
 # Any subset of: ResNet50, DenseNet121, EfficientNet-B0, MobileNetV2,
 #                VGG16-BN, ViT-B/16, Swin-T
 EXPORT_MODELS = ["VGG16-BN"]
 
-# Also export the proposed joint attention model? (~99 min on a T4)
-# It needs VGG16-BN *and* ViT-B/16 trained inside the joint network; it is
-# independent from the single models above.
+# Also retrain and export the joint attention model?
 EXPORT_JOINT = False
 
-# Re-export folds that already have a .pt file (False = resume/skip).
-FORCE = False
+# Overwrite existing .pt files. Keep True here: the old files were saved from
+# an untrained model and must be replaced.
+FORCE = True
 
-# Where to write. Defaults to the notebook's RES folder on Drive.
-try:
-    OUT = Path(RES) / "weights"
-except NameError:
-    OUT = Path("/content/gdrive/MyDrive/compvision/results/weights")
+OUT = (Path(RES) if "RES" in globals() else Path("/content/gdrive/MyDrive/compvision/results")) / "weights"
 OUT.mkdir(parents=True, exist_ok=True)
-
 ZIP_PATH = Path("/content/leaf-lab-weights.zip")
-
-# ---------------------------------------------------------------------------
-# 2. Sanity checks
-# ---------------------------------------------------------------------------
-assert torch.cuda.is_available(), "Use Runtime > Change runtime type > GPU (T4)."
-for required in ("make_model", "train_one", "predict", "loader", "M", "folds", "prep", "DEV"):
-    assert required in globals(), (
-        f"'{required}' is missing. Run the notebook cells that define the data, "
-        "folds and training helpers before this cell."
-    )
 
 SINGLE_KEYS = {
     "ResNet50": "ResNet50",
@@ -86,34 +46,54 @@ SINGLE_KEYS = {
 JOINT_NAME = "Proposed: joint fine-tuned attention (VGG16-BN+ViT-B/16)"
 JOINT_KEY = "JOINT_VGG16-BN_ViT-B_16"
 
+# ---------------------------------------------------------------------------
+# 2. Sanity checks
+# ---------------------------------------------------------------------------
+assert torch.cuda.is_available(), "Use Runtime > Change runtime type > GPU (T4)."
 
+required = ["make_model", "train_one", "predict", "loader", "M", "folds", "ZOO", "EPOCHS", "N_FOLDS", "DEV"]
+if EXPORT_JOINT:
+    required += ["JointNet", "train_joint", "FUSE_BS"]
+missing = [name for name in required if name not in globals()]
+assert not missing, (
+    f"Missing notebook variables: {missing}. "
+    "Run the data, fold and model-helper cells before this export cell."
+)
+
+# ---------------------------------------------------------------------------
+# 3. Save helper
+# ---------------------------------------------------------------------------
 def save_state(model, key, fold):
-    """Atomic save so an interrupted upload never leaves a half-written .pt."""
+    """Atomic save so an interrupted run never leaves a half-written .pt."""
     path = OUT / f"{key}_fold{fold}.pt"
     tmp = path.with_suffix(".pt.tmp")
-    torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, tmp)
+    state = {k: v.detach().cpu() for k, v in model.state_dict().items()}
+    torch.save(state, tmp)
     os.replace(tmp, path)
     print(f"  saved {path.name}  ({path.stat().st_size / 1e6:.1f} MB)")
 
 
+# ---------------------------------------------------------------------------
+# 4. Single backbones
+# ---------------------------------------------------------------------------
 def export_single(name):
-    """Retrain the 5 folds of one timm backbone and save each state_dict."""
+    """Retrain the 5 folds of one timm backbone and save each trained state_dict."""
     tname, lr, kind = ZOO[name]
     key = SINGLE_KEYS[name]
     print(f"\n=== {name} ===")
     t0 = time.time()
-    test_dl = loader(T.path, T.label, False)
+
     for fold, (tr, va) in enumerate(folds):
         target = OUT / f"{key}_fold{fold}.pt"
         if target.exists() and not FORCE:
             print(f"  fold {fold}: already exported, skipping")
             continue
 
-        model = make_model(tname, kind)
-        model = model.to(DEV).to(memory_format=torch.channels_last)
+        model = make_model(tname, kind).to(DEV).to(memory_format=torch.channels_last)
 
         trd = M[M.src.isin(tr)]                                   # originals + augmentations
         vad = M[M.src.isin(va) & (M.is_aug == 0)].sort_values("src")
+
         train_one(
             model,
             loader(trd.path, trd.label, True),
@@ -125,6 +105,9 @@ def export_single(name):
         pv = predict(model, loader(vad.path, vad.label, False))
         acc = float((pv.argmax(1) == vad.label.values).mean())
         print(f"  fold {fold}: held-out accuracy {acc * 100:.2f}%")
+        if acc < 0.50:
+            print("  WARNING: this fold is near chance — check that training ran.")
+
         save_state(model, key, fold)
 
         del model
@@ -134,11 +117,15 @@ def export_single(name):
     print(f"  {name}: done in {(time.time() - t0) / 60:.1f} min")
 
 
+# ---------------------------------------------------------------------------
+# 5. Joint attention model
+# ---------------------------------------------------------------------------
 def export_joint():
-    """Retrain the joint attention model and save each fold's state_dict."""
+    """Retrain the joint attention model and save each trained state_dict."""
     bbs = ["VGG16-BN", "ViT-B/16"]
     print(f"\n=== {JOINT_NAME} ===")
     t0 = time.time()
+
     for fold, (tr, va) in enumerate(folds):
         target = OUT / f"{JOINT_KEY}_fold{fold}.pt"
         if target.exists() and not FORCE:
@@ -146,8 +133,10 @@ def export_joint():
             continue
 
         model = JointNet(bbs).to(DEV).to(memory_format=torch.channels_last)
+
         trd = M[M.src.isin(tr)]
         vad = M[M.src.isin(va) & (M.is_aug == 0)].sort_values("src")
+
         train_joint(
             model,
             loader(trd.path, trd.label, True, FUSE_BS),
@@ -159,6 +148,9 @@ def export_joint():
         pv = predict(model, loader(vad.path, vad.label, False))
         acc = float((pv.argmax(1) == vad.label.values).mean())
         print(f"  fold {fold}: held-out accuracy {acc * 100:.2f}%")
+        if acc < 0.50:
+            print("  WARNING: this fold is near chance — check that training ran.")
+
         save_state(model, JOINT_KEY, fold)
 
         del model
@@ -169,7 +161,7 @@ def export_joint():
 
 
 # ---------------------------------------------------------------------------
-# 3. Run
+# 6. Run
 # ---------------------------------------------------------------------------
 for _name in EXPORT_MODELS:
     assert _name in SINGLE_KEYS, f"Unknown model {_name!r}; choose from {list(SINGLE_KEYS)}"
@@ -179,15 +171,38 @@ if EXPORT_JOINT:
     export_joint()
 
 # ---------------------------------------------------------------------------
-# 4. Zip everything for the browser importer
+# 7. ZIP only the files selected above (old bad joint files are not included)
 # ---------------------------------------------------------------------------
-files = sorted(OUT.glob("*_fold[0-4].pt"))
-assert files, f"No .pt file was written to {OUT}"
+wanted = []
+for _name in EXPORT_MODELS:
+    wanted += [OUT / f"{SINGLE_KEYS[_name]}_fold{f}.pt" for f in range(N_FOLDS)]
+if EXPORT_JOINT:
+    wanted += [OUT / f"{JOINT_KEY}_fold{f}.pt" for f in range(N_FOLDS)]
+
+missing_files = [p.name for p in wanted if not p.exists()]
+assert not missing_files, (
+    f"Missing exported folds: {missing_files}. Set FORCE = True and rerun, "
+    "or delete the incomplete files."
+)
+
 if ZIP_PATH.exists():
     ZIP_PATH.unlink()
-shutil.make_archive(str(ZIP_PATH.with_suffix("")), "zip", OUT)
-print(f"\n{len(files)} weight file(s) in {OUT}")
+with zipfile.ZipFile(ZIP_PATH, "w", zipfile.ZIP_DEFLATED) as zf:
+    for path in wanted:
+        zf.write(path, arcname=path.name)
+
+print(f"\n{len(wanted)} trained weight file(s) in {OUT}")
 print(f"ZIP ready: {ZIP_PATH}  ({ZIP_PATH.stat().st_size / 1e6:.1f} MB)")
 print("\nDownload it, then either:")
 print(r"  - unzip into D:\results\weights\, or")
 print('  - dashboard > "Test an image" > "Import weights" and drop the ZIP.')
+
+if not EXPORT_JOINT:
+    old_joint = OUT / f"{JOINT_KEY}_fold0.pt"
+    if old_joint.exists():
+        print("\nNOTE: old JOINT files are not in this ZIP.")
+        print("      Delete them from D:\\results\\weights if they came from the untrained cell.")
+
+# Optional auto-download in Colab:
+# from google.colab import files
+# files.download(str(ZIP_PATH))
