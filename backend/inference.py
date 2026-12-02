@@ -69,7 +69,17 @@ if HAS_TORCH:
                 m = timm.create_model(SINGLE_MODELS[n], pretrained=False)
                 m.reset_classifier(0)
                 s.bb.append(m)
-            dims = [b.num_features for b in s.bb]
+            # num_features is not always the real output width: timm's VGG16-BN
+            # returns its 4096-d pre_logits output but reports num_features=512
+            # once the classifier is removed. Probe the actual width so the
+            # projections match the exported state_dict (4096 + 768 here).
+            dims = []
+            for b in s.bb:
+                was_training = b.training
+                b.eval()
+                with torch.no_grad():
+                    dims.append(b(torch.zeros(1, 3, IMAGE_SIZE, IMAGE_SIZE)).shape[1])
+                b.train(was_training)
             s.proj = nn.ModuleList([
                 nn.Sequential(nn.LayerNorm(d), nn.Linear(d, h), nn.GELU()) for d in dims
             ])
