@@ -303,6 +303,37 @@ export function ProbBars({ probs, classes, highlight }) {
   )
 }
 
+// Inline horizontal bar scaled between min and max (e.g. CV accuracy in a table row).
+export function MiniBar({ value, min, max, color = '#1f9d6d', className }) {
+  const span = max - min
+  const pct = span > 0 ? Math.max(4, Math.min(100, ((value - min) / span) * 100)) : 50
+  return (
+    <span className={cn('mt-1 block h-1 w-full min-w-14 overflow-hidden rounded-full bg-muted', className)}>
+      <span className="block h-full rounded-full transition-[width]" style={{ width: `${pct}%`, background: color }} />
+    </span>
+  )
+}
+
+// Rank chip: gold / silver / bronze for the podium, muted afterwards.
+export function RankChip({ rank, total }) {
+  const styles = {
+    1: 'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+    2: 'border-slate-400/40 bg-slate-400/15 text-slate-600 dark:text-slate-300',
+    3: 'border-orange-700/30 bg-orange-700/10 text-orange-800 dark:text-orange-300'
+  }
+  return (
+    <span
+      className={cn(
+        'inline-flex h-6 min-w-6 items-center justify-center rounded-md border px-1 text-[11px] font-bold tabular-nums',
+        styles[rank] ?? 'border-border bg-muted/40 text-muted-foreground'
+      )}
+      title={total ? `#${rank} / ${total}` : `#${rank}`}
+    >
+      {rank}
+    </span>
+  )
+}
+
 export function MiniLegend({ items }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">

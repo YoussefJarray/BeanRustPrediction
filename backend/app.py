@@ -111,6 +111,8 @@ def meta():
         "n_pooled": int(len(s.y)),
         "n_test": int(len(s.y_test)),
         "n_folds": 5,
+        "n_models": len(s.models),
+        "best_cv": s.best_cv(),
         "points_per_test_image": round(100 / len(s.y_test), 2) if len(s.y_test) else 0,
         "test_dir": str(config.TEST_DIR) if config.TEST_DIR else None,
         "test_dir_ok": bool(config.TEST_DIR and test_files),

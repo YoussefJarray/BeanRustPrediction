@@ -48,14 +48,21 @@ cd frontend && npm.cmd install && npm.cmd run build && cd ..
 
 ## Pages
 
-| Page | What it does |
-| --- | --- |
-| **Overview** | Leaderboard, CV and test accuracy, training time and parameter count |
-| **Model detail** | Confusion matrices, per-class scores, confidence histogram, attention weights |
-| **Compare & ensembles** | Exact McNemar test, disagreement matrix, live ensemble builder |
-| **Test an image** | Run models on JPG/PNG photos, Grad-CAM, CSV export |
-| **Errors gallery** | Misclassified test images (needs `TEST_DIR`) |
-| **About** | Method, definitions and limits |
+The sidebar follows the workflow in four numbered sections — **01 Explorer** (results),
+**02 Comparer & décider** (verdicts), **03 Essayer** (your images), **04 Comprendre** (method):
+
+| Page | Route | What it does |
+| --- | --- | --- |
+| **Model leaderboard** | `/` | Champion banner + podium, rank, CV vs test accuracy, training time and parameter count |
+| **Inspect a model** | `/model?name=` | Per-fold bars with mean, CV vs test with error bars, per-class P/R/F1 chart, confusion matrices, confidence histogram, ROC curves, calibration, position among all models |
+| **Head-to-head** | `/compare` | Verdict banner (winner, margin in images/points, exact McNemar), A-vs-B scoreboard, 1,167-image composition, discordant tug-of-war |
+| **Build an ensemble** | `/ensembles` | Live ensemble builder, verdict vs the best single model, per-fold ensemble-vs-best chart |
+| **Disagreement & hard cases** | `/compare` (3rd tab) | Disagreement matrix, top disagreeing pairs, images almost every model misses |
+| **Test your images** | `/predict` | Run models on JPG/PNG photos, Grad-CAM, CSV export |
+| **Error gallery** | `/errors` | Misclassified test images (needs `TEST_DIR`; flagged in the sidebar until configured) |
+| **Method & limits** | `/about` | Pipeline, definitions and caveats |
+
+Old short routes (`/lab`, `/models`, `/test`, …) redirect to the canonical ones above.
 
 The interface is in French by default with an EN/FR toggle, and follows the system
 light/dark theme.

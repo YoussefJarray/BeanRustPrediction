@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from config import RESULTS_DIR, WEIGHTS_DIR
-from data_store import ResultsStore, mcnemar_exact, wilson_ci
+from data_store import ResultsStore, mcnemar_exact, verdict_from_counts, wilson_ci
 from inference import preprocess_image
 
 pytestmark = pytest.mark.skipif(
@@ -60,6 +60,50 @@ def test_mcnemar_counts_discordant_pairs():
     assert result["b_only"] == 2
     assert result["significant"] is True
     assert 0 <= result["p_value"] <= 1
+
+
+def test_verdict_from_counts():
+    assert verdict_from_counts(10, 2, 100, True) == {
+        "winner": "a", "verdict": "clear_win", "margin_images": 8, "margin_points": 8.0,
+    }
+    assert verdict_from_counts(6, 4, 100, False)["verdict"] == "narrow_lead"
+    assert verdict_from_counts(4, 4, 100, False)["verdict"] == "tie"
+    assert verdict_from_counts(2, 9, 100, True)["winner"] == "b"
+
+
+def test_model_detail_has_chart_series(store):
+    detail = store.metrics("VGG16-BN")
+    # Confidence histograms for both splits cover every image exactly once.
+    for key in ("confidence", "confidence_test"):
+        hist = detail[key]
+        assert sum(hist["correct"]) + sum(hist["wrong"]) in (1167, 128)
+    # ROC: one curve per class, AUCs sane, points down-sampled.
+    roc = detail["roc"]["cv"]
+    assert roc is not None and len(roc["per_class"]) == 3
+    assert 0.5 <= roc["macro_auc"] <= 1.0
+    for curve in roc["per_class"]:
+        assert len(curve["fpr"]) == len(curve["tpr"]) <= 61
+        assert curve["fpr"][0] == 0.0 and curve["fpr"][-1] == 1.0
+    # Calibration bins partition the pooled OOF predictions.
+    calib = detail["calibration"]
+    assert calib is not None and sum(p["count"] for p in calib["points"]) == 1167
+    assert 0 <= calib["ece"] <= 1
+
+
+def test_compare_declares_a_winner(store):
+    best = store.best_cv()
+    other = next(name for name in store.models if name != best)
+    result = store.compare(best, other)
+    assert result["winner"] in ("a", "b", "tie")
+    assert result["verdict"] in ("clear_win", "narrow_lead", "tie")
+    total = sum(result["table"].values())
+    assert total == 1167
+    # Margin in points is exactly the discordant gap over n.
+    expected = 100 * (result["table"]["a_only"] - result["table"]["b_only"]) / 1167
+    assert abs(result["margin_points"] - expected) < 1e-6
+    if result["winner"] == "a":
+        assert result["winner_name"] == best
+    assert result["a"]["name"] == best and result["b"]["name"] == other
 
 
 def test_preprocessing_shape_and_normalisation():

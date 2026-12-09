@@ -221,7 +221,8 @@ export default function Predict({ onWeightsChanged }) {
   return (
     <>
       <PageHeader
-        title={t('Tester une image', 'Test an image')}
+        eyebrow={t('03 · Essayer', '03 · Try it out')}
+        title={t('Tester vos propres images', 'Test your own images')}
         description={t(
           'Déposez une ou plusieurs photos de feuille. Chaque modèle renvoie une probabilité par classe, moyennée sur ses 5 plis.',
           'Drop one or more leaf photos. Each model returns one probability per class, averaged over its 5 folds.'
@@ -296,8 +297,51 @@ export default function Predict({ onWeightsChanged }) {
             </Alert>
           )}
 
+          <ol className="grid gap-2 sm:grid-cols-3" aria-label={t('Étapes', 'Steps')}>
+            {[
+              {
+                step: 1,
+                fr: 'Ajoutez vos images',
+                en: 'Add your images',
+                done: files.length > 0
+              },
+              {
+                step: 2,
+                fr: 'Choisissez les modèles',
+                en: 'Pick the models',
+                done: selected.length > 0
+              },
+              {
+                step: 3,
+                fr: 'Lisez les probabilités',
+                en: 'Read the probabilities',
+                done: Boolean(result)
+              }
+            ].map((item) => (
+              <li
+                key={item.step}
+                className={cn(
+                  'flex items-center gap-2.5 rounded-lg border bg-card px-3.5 py-2.5 shadow-sm',
+                  item.done && 'border-emerald-500/35 bg-emerald-500/[0.05]'
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold',
+                    item.done
+                      ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-muted/60 text-muted-foreground'
+                  )}
+                >
+                  {item.done ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : item.step}
+                </span>
+                <span className="truncate text-xs font-medium">{t(item.fr, item.en)}</span>
+              </li>
+            ))}
+          </ol>
+
           <Card
-            title={t('Images à tester', 'Images to test')}
+            title={t('1 · Images à tester', '1 · Images to test')}
             subtitle={t(
               'Glissez-déposez, collez (Ctrl+V) ou cliquez pour choisir des fichiers JPG/PNG.',
               'Drag and drop, paste (Ctrl+V) or click to pick JPG/PNG files.'
@@ -391,7 +435,7 @@ export default function Predict({ onWeightsChanged }) {
           </Card>
 
           <Card
-            title={t('Modèles', 'Models')}
+            title={t('2 · Modèles', '2 · Models')}
             subtitle={t(
               'Seuls les modèles dont les 5 plis sont présents peuvent tourner.',
               'Only models with all 5 fold weights can run.'

@@ -12,7 +12,7 @@ const THEME_LABEL = {
   dark: ['Thème sombre', 'Dark theme']
 }
 
-export function Topbar({ current, readyCount = 0, onOpenMenu }) {
+export function Topbar({ current, currentGroup, readyCount = 0, onOpenMenu }) {
   const { t, lang, toggle } = useI18n()
   const { theme, cycle } = useTheme()
   const ThemeIcon = THEME_ICON[theme] ?? Monitor
@@ -32,6 +32,12 @@ export function Topbar({ current, readyCount = 0, onOpenMenu }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-sm">
           <span className="hidden text-muted-foreground sm:inline">Leaf Lab</span>
+          {currentGroup && (
+            <>
+              <span className="hidden text-muted-foreground/50 sm:inline">/</span>
+              <span className="hidden truncate text-muted-foreground md:inline">{currentGroup}</span>
+            </>
+          )}
           <span className="hidden text-muted-foreground/50 sm:inline">/</span>
           <span className="truncate font-medium">{current}</span>
         </div>

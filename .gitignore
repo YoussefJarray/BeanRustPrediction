@@ -22,6 +22,7 @@ __pycache__/
 # ---------------------------------------------------------------------------
 dist/
 frontend/dist/
+results/weights
 build/
 .vite/
 .cache/

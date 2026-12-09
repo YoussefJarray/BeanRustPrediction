@@ -105,7 +105,8 @@ export default function About({ meta }) {
   return (
     <>
       <PageHeader
-        title={t('Méthode', 'About the method')}
+        eyebrow={t('04 · Comprendre', '04 · Understand')}
+        title={t('Méthode, définitions & limites', 'Method, definitions & limits')}
         description={t(
           'Ce que fait le projet, en langage simple, et ce qu’il ne faut pas conclure des chiffres.',
           'What the project does, in plain language, and what the numbers do not prove.'

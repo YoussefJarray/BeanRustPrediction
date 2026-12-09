@@ -165,6 +165,121 @@ def asset_key(name: str) -> str:
     return ASSET_SUFFIX.sub("_", name)
 
 
+def confidence_hist(y_true: np.ndarray, probs: np.ndarray) -> dict:
+    """Histogram of the max softmax, split correct/wrong (10 bins of 10 %)."""
+    if probs is None or len(y_true) == 0 or len(probs) == 0:
+        return {"bins": [], "correct": [], "wrong": [], "mean_right": 0.0, "mean_wrong": 0.0}
+    pred = probs.argmax(1)
+    conf = probs.max(1)
+    right = pred == y_true
+    idx = np.clip((conf * 10).astype(int), 0, 9)
+    return {
+        "bins": [round(float(e), 2) for e in np.linspace(0, 1, 11)[:-1]],
+        "correct": np.bincount(idx[right], minlength=10).tolist(),
+        "wrong": np.bincount(idx[~right], minlength=10).tolist(),
+        "mean_right": round(float(conf[right].mean()), 4) if right.any() else 0.0,
+        "mean_wrong": round(float(conf[~right].mean()), 4) if (~right).any() else 0.0,
+    }
+
+
+def _downsample(points_fpr, points_tpr, max_points: int = 61):
+    """Keep at most max_points ROC points, always including both endpoints."""
+    n = len(points_fpr)
+    if n <= max_points:
+        return points_fpr, points_tpr
+    idx = sorted(set(np.linspace(0, n - 1, max_points).round().astype(int).tolist()))
+    return [round(float(points_fpr[i]), 4) for i in idx], [round(float(points_tpr[i]), 4) for i in idx]
+
+
+def roc_curves(y_true: np.ndarray, probs: np.ndarray, class_names: list[str]) -> dict | None:
+    """One-vs-rest ROC per class plus the macro average, for charting.
+
+    Points are down-sampled so the JSON stays small; AUCs are computed on the
+    full curves before sampling.
+    """
+    if probs is None or len(y_true) == 0 or len(probs) == 0 or not class_names:
+        return None
+    try:
+        from sklearn.metrics import auc, roc_curve
+    except Exception:  # noqa: BLE001
+        return None
+    per_class = []
+    aucs = []
+    for c in range(len(class_names)):
+        binary = (y_true == c).astype(int)
+        if binary.sum() == 0 or binary.sum() == len(binary):
+            continue
+        fpr, tpr, _ = roc_curve(binary, probs[:, c])
+        value = round(float(auc(fpr, tpr)), 4)
+        aucs.append(value)
+        fpr_s, tpr_s = _downsample(fpr.tolist(), tpr.tolist())
+        per_class.append({
+            "class": class_names[c],
+            "auc": value,
+            "fpr": fpr_s,
+            "tpr": tpr_s,
+        })
+    if not per_class:
+        return None
+    return {
+        "per_class": per_class,
+        "macro_auc": round(float(np.mean(aucs)), 4) if aucs else None,
+    }
+
+
+def calibration_curve(y_true: np.ndarray, probs: np.ndarray, bins: int = 10) -> dict | None:
+    """Reliability diagram data: per confidence bin, mean confidence vs accuracy."""
+    if probs is None or len(y_true) == 0 or len(probs) == 0:
+        return None
+    pred = probs.argmax(1)
+    conf = probs.max(1)
+    right = (pred == y_true)
+    idx = np.clip((conf * bins).astype(int), 0, bins - 1)
+    points = []
+    for b in range(bins):
+        mask = idx == b
+        count = int(mask.sum())
+        if not count:
+            continue
+        points.append({
+            "bin": round((b + 0.5) / bins, 3),
+            "mean_confidence": round(float(conf[mask].mean()), 4),
+            "accuracy": round(float(right[mask].mean()), 4),
+            "count": count,
+        })
+    if not points:
+        return None
+    # Mean absolute gap between confidence and realised accuracy (lower is better).
+    gap = float(np.average(
+        [abs(p["mean_confidence"] - p["accuracy"]) for p in points],
+        weights=[p["count"] for p in points],
+    ))
+    return {"points": points, "ece": round(gap, 4)}
+
+
+def verdict_from_counts(a_only: int, b_only: int, n: int, significant: bool) -> dict:
+    """Translate discordant counts into a plain verdict for the UI.
+
+    The pooled OOF accuracy gap is exactly ``(a_only - b_only) / n``.
+    """
+    margin_images = int(a_only - b_only)
+    if margin_images == 0:
+        verdict = "tie"
+        winner = "tie"
+    elif significant:
+        verdict = "clear_win"
+        winner = "a" if margin_images > 0 else "b"
+    else:
+        verdict = "narrow_lead"
+        winner = "a" if margin_images > 0 else "b"
+    return {
+        "winner": winner,
+        "verdict": verdict,
+        "margin_images": margin_images,
+        "margin_points": round(100 * margin_images / n, 4) if n else 0.0,
+    }
+
+
 # --------------------------------------------------------------------------
 # The store
 # --------------------------------------------------------------------------
@@ -332,17 +447,7 @@ class ResultsStore:
             cv_conf = confusion_matrix(self.y, pred, labels=list(range(n_classes)))
             cv_per_class = class_metrics(self.y, pred, self.class_names)
 
-            conf = oof.max(1)
-            right = pred == self.y
-            edges = np.linspace(0, 1, 11)
-            idx = np.clip((conf * 10).astype(int), 0, 9)
-            confidence = {
-                "bins": [round(float(e), 2) for e in edges[:-1]],
-                "correct": np.bincount(idx[right], minlength=10).tolist(),
-                "wrong": np.bincount(idx[~right], minlength=10).tolist(),
-                "mean_right": round(float(conf[right].mean()), 4) if right.any() else 0.0,
-                "mean_wrong": round(float(conf[~right].mean()), 4) if (~right).any() else 0.0,
-            }
+            confidence = confidence_hist(self.y, oof)
 
         test_acc = 0.0
         test_correct = 0
@@ -398,6 +503,16 @@ class ResultsStore:
                 "per_class": test_per_class,
             },
             "confidence": confidence,
+            "confidence_test": (
+                confidence_hist(self.y_test, test)
+                if test is not None and len(self.y_test)
+                else {"bins": [], "correct": [], "wrong": [], "mean_right": 0.0, "mean_wrong": 0.0}
+            ),
+            "roc": {
+                "cv": roc_curves(self.y, oof, self.class_names) if oof is not None else None,
+                "test": roc_curves(self.y_test, test, self.class_names) if test is not None else None,
+            },
+            "calibration": calibration_curve(self.y, oof) if oof is not None else None,
             "attention": self._attention(name),
             "result_image": self.asset_for(name),
         }
@@ -511,7 +626,16 @@ class ResultsStore:
         if best:
             best_right = self.oof[best].argmax(1) == self.y
             ens_right = oof.argmax(1) == self.y
-            comparison = {"best_single": best, **mcnemar_exact(ens_right, best_right)}
+            test_ns = mcnemar_exact(ens_right, best_right)
+            comparison = {
+                "best_single": best,
+                **test_ns,
+                **verdict_from_counts(
+                    test_ns["a_only"], test_ns["b_only"], len(self.y), test_ns["significant"]
+                ),
+                "best_cv_mean": float(self.metrics(best)["cv"]["mean"]),
+                "best_per_fold": self.metrics(best)["cv"]["per_fold"],
+            }
 
         n_classes = len(self.class_names) or 3
         return {
@@ -581,6 +705,12 @@ class ResultsStore:
         right_a = self.oof[name_a].argmax(1) == self.y
         right_b = self.oof[name_b].argmax(1) == self.y
         test = mcnemar_exact(right_a, right_b)
+        verdict = verdict_from_counts(test["a_only"], test["b_only"], len(self.y), test["significant"])
+        winner_name = (
+            name_a if verdict["winner"] == "a"
+            else name_b if verdict["winner"] == "b"
+            else None
+        )
         return {
             "model_a": name_a,
             "model_b": name_b,
@@ -592,6 +722,13 @@ class ResultsStore:
                 "both_wrong": int(np.sum(~right_a & ~right_b)),
             },
             "mcnemar": test,
+            "a": self.summary(name_a),
+            "b": self.summary(name_b),
+            "winner": verdict["winner"],
+            "winner_name": winner_name,
+            "verdict": verdict["verdict"],
+            "margin_images": verdict["margin_images"],
+            "margin_points": verdict["margin_points"],
         }
 
     # -- weights -----------------------------------------------------------

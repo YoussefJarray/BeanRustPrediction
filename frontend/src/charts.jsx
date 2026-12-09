@@ -6,6 +6,7 @@ import {
   CategoryScale,
   Chart as ChartJS,
   Legend,
+  LineController,
   LinearScale,
   LineElement,
   PointElement,
@@ -19,6 +20,7 @@ ChartJS.register(
   BarElement,
   BubbleController,
   CategoryScale,
+  LineController,
   LinearScale,
   LineElement,
   PointElement,
@@ -339,6 +341,155 @@ export function bubbleConfig(points, onClick, axis = {}) {
       },
       onHover: (event, elements) => {
         event.native.target.style.cursor = elements.length && onClick ? 'pointer' : 'default'
+      }
+    }
+  }
+}
+
+// Bars per category with a dashed mean-reference line on top (per-fold accuracy).
+export function barWithMeanConfig({ labels, values, color = '#1f9d6d', mean, meanLabel, yTitle, suggestedMax }) {
+  const meanValue = mean ?? values.reduce((a, b) => a + b, 0) / Math.max(values.length, 1)
+  return {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: yTitle ?? '',
+          data: values,
+          backgroundColor: color,
+          borderRadius: 5,
+          maxBarThickness: 46
+        },
+        {
+          type: 'line',
+          label: meanLabel,
+          data: values.map(() => meanValue),
+          borderColor: '#e11d48',
+          borderDash: [6, 4],
+          borderWidth: 1.75,
+          pointRadius: 0,
+          pointHoverRadius: 0
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 220 },
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y: {
+          beginAtZero: false,
+          suggestedMin: Math.max(0, Math.min(...values, meanValue) - 1.2),
+          suggestedMax: suggestedMax ?? Math.max(...values, meanValue) + 0.6,
+          grid: { drawTicks: false },
+          border: { display: false },
+          title: yTitle ? { display: true, text: yTitle, font: { size: 10 } } : undefined,
+          ticks: { padding: 6, callback: (value) => `${value}%` }
+        },
+        x: { grid: { display: false }, border: { display: false } }
+      },
+      plugins: {
+        legend: { position: 'bottom', labels: { padding: 14 } },
+        tooltip: {
+          callbacks: {
+            label: (context) =>
+              context.dataset.type === 'line'
+                ? ` ${context.dataset.label}: ${context.parsed.y.toFixed(2)}%`
+                : ` ${context.parsed.y.toFixed(2)}%`
+          }
+        }
+      }
+    }
+  }
+}
+
+// Categorical multi-line chart (e.g. ensemble vs best single, per fold).
+export function lineConfig({ labels, datasets, yTitle, yMin, yMax, percent = true }) {
+  return {
+    type: 'line',
+    data: {
+      labels,
+      datasets: datasets.map((dataset) => ({
+        fill: false,
+        tension: 0.25,
+        borderWidth: 2.25,
+        pointRadius: 3.5,
+        pointHoverRadius: 5,
+        ...dataset
+      }))
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 220 },
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y: {
+          beginAtZero: false,
+          ...(yMin !== undefined ? { min: yMin } : { suggestedMin: Math.max(0, Math.min(...datasets.flatMap((d) => d.data).filter(Number.isFinite)) - 1.2) }),
+          ...(yMax !== undefined ? { max: yMax } : {}),
+          grid: { drawTicks: false },
+          border: { display: false },
+          title: yTitle ? { display: true, text: yTitle, font: { size: 10 } } : undefined,
+          ticks: { padding: 6, callback: (value) => (percent ? `${value}%` : value) }
+        },
+        x: { grid: { display: false }, border: { display: false } }
+      },
+      plugins: {
+        legend: { position: 'bottom', labels: { padding: 14 } },
+        tooltip: {
+          callbacks: {
+            label: (context) =>
+              ` ${context.dataset.label}: ${context.parsed.y?.toFixed(2)}${percent ? '%' : ''}`
+          }
+        }
+      }
+    }
+  }
+}
+
+// XY line chart on fixed 0–1 axes (ROC curves, calibration diagram).
+// datasets: [{ label, data: [{x, y}], borderColor, borderDash?, pointRadius? }]
+export function xyLineConfig({ datasets, xTitle, yTitle }) {
+  return {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 220 },
+      parsing: false,
+      interaction: { mode: 'nearest', intersect: false },
+      scales: {
+        x: {
+          type: 'linear',
+          min: 0,
+          max: 1,
+          grid: { drawTicks: false },
+          border: { display: false },
+          title: xTitle ? { display: true, text: xTitle, font: { size: 10 } } : undefined,
+          ticks: { padding: 6, stepSize: 0.25, callback: (value) => `${Math.round(value * 100)}%` }
+        },
+        y: {
+          type: 'linear',
+          min: 0,
+          max: 1,
+          grid: { drawTicks: false },
+          border: { display: false },
+          title: yTitle ? { display: true, text: yTitle, font: { size: 10 } } : undefined,
+          ticks: { padding: 6, stepSize: 0.25, callback: (value) => `${Math.round(value * 100)}%` }
+        }
+      },
+      plugins: {
+        legend: { position: 'bottom', labels: { padding: 12 } },
+        tooltip: {
+          callbacks: {
+            label: (context) =>
+              ` ${context.dataset.label}: (${(context.raw.x * 100).toFixed(1)}%, ${(context.raw.y * 100).toFixed(1)}%)`
+          }
+        }
       }
     }
   }

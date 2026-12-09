@@ -51,7 +51,8 @@ export default function ErrorsPage({ meta }) {
   return (
     <>
       <PageHeader
-        title={t('Galerie des erreurs', 'Errors gallery')}
+        eyebrow={t('03 · Essayer', '03 · Try it out')}
+        title={t('Galerie des erreurs', 'Error gallery')}
         description={t(
           'Les images de test ratées par un modèle, avec la vraie classe, la prédiction et le nombre d’autres modèles qui échouent aussi.',
           'Test images a model gets wrong, with the true class, the prediction and how many other models fail too.'

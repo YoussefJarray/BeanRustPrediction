@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Database, Image as ImageIcon, Layers, Search, Target } from 'lucide-react'
+import {
+  ArrowRight,
+  Crown,
+  Database,
+  GitCompareArrows,
+  Image as ImageIcon,
+  Layers,
+  Search,
+  Target,
+  Trophy
+} from 'lucide-react'
 import { assetUrl, get } from '../api.js'
 import { bubbleConfig, ChartBox, horizontalBarConfig } from '../charts.jsx'
 import { PageHeader } from '../components/layout/page-header.jsx'
 import { Badge } from '../components/ui/badge.jsx'
 import { Button } from '../components/ui/button.jsx'
 import { Input } from '../components/ui/input.jsx'
-import { Table, TableBody, TableCell, TableHeader, TableRow } from '../components/ui/table.jsx'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table.jsx'
 import { useI18n } from '../i18n.jsx'
 import {
   Alert,
@@ -15,7 +25,9 @@ import {
   EmptyState,
   ErrorBox,
   Loading,
+  MiniBar,
   MiniLegend,
+  RankChip,
   Segmented,
   SortHeader,
   StatTile,
@@ -126,13 +138,40 @@ export default function Overview({ meta }) {
   const bestName = data?.best_cv
   const bestModel = models.find((model) => model.name === bestName)
 
+  // Ranking by CV accuracy over ALL models (the table order depends on filters/sort).
+  const ranked = useMemo(
+    () => [...models].sort((a, b) => (b.cv_mean ?? -Infinity) - (a.cv_mean ?? -Infinity)),
+    [models]
+  )
+  const rankOf = useMemo(
+    () => Object.fromEntries(ranked.map((model, index) => [model.name, index + 1])),
+    [ranked]
+  )
+  const cvRange = useMemo(() => {
+    const values = models.map((model) => model.cv_mean).filter((value) => value !== null && value !== undefined)
+    return values.length ? { min: Math.min(...values), max: Math.max(...values) } : { min: 0, max: 100 }
+  }, [models])
+  const runnerUp = ranked[1] ?? null
+  const gapToRunnerUp =
+    bestModel && runnerUp ? bestModel.cv_mean - runnerUp.cv_mean : null
+  const nearTieAtTop = gapToRunnerUp !== null && gapToRunnerUp < 0.05
+
+  const openModel = (name) => navigate(`/model?name=${encodeURIComponent(name)}`)
+  const compareTopTwo = () => {
+    if (!bestModel || !runnerUp) return
+    navigate(
+      `/compare?a=${encodeURIComponent(bestModel.name)}&b=${encodeURIComponent(runnerUp.name)}`
+    )
+  }
+
   return (
     <>
       <PageHeader
-        title={t('Résultats', 'Results')}
+        eyebrow={t('01 · Explorer', '01 · Explore')}
+        title={t('Classement des modèles', 'Model leaderboard')}
         description={t(
-          'Trois classes de feuilles de haricot, validation croisée à 5 plis et un jeu de test de 128 images. Le classement principal utilise l’exactitude CV.',
-          'Three bean leaf classes, 5-fold cross-validation and a 128-image test set. The main ranking uses CV accuracy.'
+          'Les 20 modèles comparés sur la même validation croisée à 5 plis (1 167 images) et le même jeu de test (128 images). Le classement suit l’exactitude CV — cliquez sur un modèle pour voir ses graphiques.',
+          'All 20 models on the same 5-fold cross-validation (1,167 images) and test set (128 images). Ranking follows CV accuracy — click a model to see its charts.'
         )}
         actions={
           <Button variant="outline" size="sm" onClick={() => navigate('/about')}>
@@ -141,6 +180,85 @@ export default function Overview({ meta }) {
           </Button>
         }
       />
+
+      {bestModel && (
+        <section className="relative mb-4 overflow-hidden rounded-xl border border-primary/25 bg-gradient-to-br from-primary/[0.09] via-card to-card p-5 shadow-sm sm:p-6">
+          <Trophy
+            className="pointer-events-none absolute -right-4 -top-4 h-32 w-32 text-primary/[0.08]"
+            aria-hidden="true"
+          />
+          <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)] lg:items-center">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">
+                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('Meilleur CV — le champion actuel', 'Best CV — the current champion')}
+              </p>
+              <h2 className="mt-2 break-words text-xl font-semibold tracking-tight sm:text-2xl">
+                {bestModel.name}
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px]">
+                <span className="rounded-full border bg-background/70 px-2.5 py-1 font-medium tabular-nums">
+                  CV {n(bestModel.cv_mean, 2)} % ± {n(bestModel.cv_std, 2)}
+                </span>
+                <span className="rounded-full border bg-background/70 px-2.5 py-1 font-medium tabular-nums">
+                  Test {n(bestModel.test_acc, 2)} %
+                  {bestModel.test_ci && ` [${n(bestModel.test_ci[0], 1)}–${n(bestModel.test_ci[1], 1)}]`}
+                </span>
+                <span className="rounded-full border bg-background/70 px-2.5 py-1 font-medium tabular-nums">
+                  F1 macro {n(bestModel.cv_macro_f1, 3)}
+                </span>
+                <TypeBadge type={bestModel.type} />
+              </div>
+              <p className="mt-3 max-w-xl text-[11px] leading-relaxed text-muted-foreground sm:text-[13px]">
+                {nearTieAtTop && runnerUp
+                  ? t(
+                      `Quasi-égalité en tête : ${runnerUp.name} est à moins de 0,05 pt. Ouvrez le face à face pour voir si l’écart est réel.`,
+                      `Near-tie at the top: ${runnerUp.name} is within 0.05 pt. Open the head-to-head to see whether the gap is real.`
+                    )
+                  : runnerUp
+                    ? t(
+                        `Devant ${runnerUp.name} de ${n(gapToRunnerUp, 2)} pt en CV.`,
+                        `Ahead of ${runnerUp.name} by ${n(gapToRunnerUp, 2)} pt on CV.`
+                      )
+                    : null}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => openModel(bestModel.name)}>
+                  {t('Voir ses graphiques', 'See its charts')}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+                {runnerUp && (
+                  <Button variant="outline" size="sm" className="bg-background/70" onClick={compareTopTwo}>
+                    <GitCompareArrows className="h-3.5 w-3.5" />
+                    {t('Face à face avec le 2e', 'Head-to-head vs #2')}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <ol className="space-y-1.5">
+              {ranked.slice(0, 3).map((model, index) => (
+                <li key={model.name}>
+                  <button
+                    type="button"
+                    onClick={() => openModel(model.name)}
+                    className="flex w-full items-center gap-2.5 rounded-lg border bg-background/70 px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-background"
+                  >
+                    <RankChip rank={index + 1} total={models.length} />
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium" title={model.name}>
+                      {model.name}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums">{n(model.cv_mean, 2)} %</span>
+                  </button>
+                </li>
+              ))}
+              <li className="px-1 pt-0.5 text-[11px] text-muted-foreground">
+                {t('Podium CV — cliquez pour inspecter un modèle.', 'CV podium — click to inspect a model.')}
+              </li>
+            </ol>
+          </div>
+        </section>
+      )}
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -162,15 +280,15 @@ export default function Overview({ meta }) {
           icon={Layers}
         />
         <StatTile
-          label={t('1 image de test', '1 test image')}
-          value={meta ? `${n(meta.points_per_test_image, 2)} pt` : '—'}
+          label={t('Modèles évalués', 'Models evaluated')}
+          value={data ? n(models.length, 0) : meta ? n(meta.n_models ?? 0, 0) : '—'}
           hint={
             bestModel
               ? t(
                   `meilleur CV : ${n(bestModel.cv_mean, 2)} %`,
                   `best CV: ${n(bestModel.cv_mean, 2)} %`
                 )
-              : t('sur l’exactitude test', 'of test accuracy')
+              : t('sur l’exactitude CV', 'by CV accuracy')
           }
           icon={Target}
           accent
@@ -229,6 +347,7 @@ export default function Overview({ meta }) {
               <Table className="min-w-[860px]">
                 <TableHeader>
                   <TableRow className="bg-muted/30 hover:bg-muted/30">
+                    <TableHead className="h-9 w-12 text-center">#</TableHead>
                     <SortHeader label={t('Modèle', 'Model')} sortKey="name" sort={sort} onSort={changeSort} />
                     <SortHeader label="Type" sortKey="type" sort={sort} onSort={changeSort} />
                     <SortHeader label={t('Param. (M)', 'Params (M)')} sortKey="params_m" sort={sort} onSort={changeSort} numeric />
@@ -247,6 +366,9 @@ export default function Overview({ meta }) {
                         onClick={() => navigate(`/model?name=${encodeURIComponent(model.name)}`)}
                         className={best ? 'cursor-pointer bg-primary/[0.04] hover:bg-primary/[0.07]' : 'cursor-pointer'}
                       >
+                        <TableCell className="py-2.5 text-center">
+                          <RankChip rank={rankOf[model.name] ?? '—'} total={models.length} />
+                        </TableCell>
                         <TableCell className="max-w-[300px] py-2.5">
                           <div className="flex items-center gap-2">
                             <span className="truncate font-medium" title={model.name}>
@@ -268,11 +390,17 @@ export default function Overview({ meta }) {
                         <TableCell className="py-2.5 text-right tabular-nums text-muted-foreground">
                           {model.params_m !== null && model.params_m !== undefined ? n(model.params_m, 1) : '—'}
                         </TableCell>
-                        <TableCell className="py-2.5 text-right font-medium tabular-nums">
+                        <TableCell className="min-w-[110px] py-2.5 text-right font-medium tabular-nums">
                           {n(model.cv_mean, 2)}
                           <span className="ml-1 text-[10px] font-normal text-muted-foreground">
                             ± {n(model.cv_std, 2)}
                           </span>
+                          <MiniBar
+                            value={model.cv_mean ?? cvRange.min}
+                            min={cvRange.min}
+                            max={cvRange.max}
+                            color={best ? '#059669' : (TYPE_COLORS[model.type] ?? '#888')}
+                          />
                         </TableCell>
                         <TableCell className="py-2.5 text-right tabular-nums text-muted-foreground">
                           {n(model.cv_macro_f1, 3)}

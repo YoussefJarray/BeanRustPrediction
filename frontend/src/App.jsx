@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useI18n } from './i18n.jsx'
 import { get } from './api.js'
 import { SidebarContent } from './components/layout/app-sidebar.jsx'
@@ -12,6 +12,13 @@ import Lab from './pages/Lab.jsx'
 import Predict from './pages/Predict.jsx'
 import ErrorsPage from './pages/ErrorsPage.jsx'
 import About from './pages/About.jsx'
+
+// Old short URLs keep working: they redirect to the canonical, labelled routes.
+function Alias({ to }) {
+  const { pathname, search } = useLocation()
+  const suffix = pathname.replace(/^\/(leaderboard|overview|results|models|detail|lab|comparison|test|inference|gallery|method)/, '')
+  return <Navigate to={`${to}${suffix}${search}`} replace />
+}
 
 export default function App() {
   const { t } = useI18n()
@@ -41,60 +48,150 @@ export default function App() {
     setMenuOpen(false)
   }, [location.pathname])
 
-  const groups = useMemo(() => {
-    const analyse = [
-      { to: '/', end: true, icon: 'overview', label: t('Vue d’ensemble', 'Overview') },
-      { to: '/model', icon: 'model', label: t('Détail du modèle', 'Model detail') },
-      { to: '/lab', icon: 'lab', label: t('Comparer & ensembles', 'Compare & ensembles') }
-    ]
-    const tools = [
-      { to: '/predict', icon: 'predict', label: t('Tester une image', 'Test an image') }
-    ]
-    if (meta?.test_dir_ok) {
-      tools.push({ to: '/errors', icon: 'errors', label: t('Galerie des erreurs', 'Errors gallery') })
-    }
-    return [
-      { title: t('Analyse', 'Analysis'), items: analyse },
-      { title: t('Outils', 'Tools'), items: tools },
-      { title: t('Projet', 'Project'), items: [{ to: '/about', icon: 'about', label: t('Méthode', 'About') }] }
-    ]
-  }, [meta?.test_dir_ok, t])
+  const testConfigured = Boolean(meta?.test_dir_ok)
 
-  const flatLinks = groups.flatMap((group) => group.items)
-  const current =
-    [...flatLinks]
-      .sort((a, b) => b.to.length - a.to.length)
-      .find((link) =>
-        link.to === '/' ? location.pathname === '/' : location.pathname.startsWith(link.to)
-      )?.label ?? t('Vue d’ensemble', 'Overview')
+  const groups = useMemo(
+    () => [
+      {
+        step: '01',
+        title: t('Explorer', 'Explore'),
+        items: [
+          {
+            to: '/',
+            end: true,
+            icon: 'leaderboard',
+            label: t('Classement des modèles', 'Model leaderboard'),
+            desc: t('Le podium — exactitude CV vs test', 'The podium — CV vs test accuracy')
+          },
+          {
+            to: '/model',
+            icon: 'model',
+            label: t('Inspecter un modèle', 'Inspect a model'),
+            desc: t('Graphiques, erreurs, par classe', 'Charts, errors, per class')
+          }
+        ]
+      },
+      {
+        step: '02',
+        title: t('Comparer & décider', 'Compare & decide'),
+        items: [
+          {
+            to: '/compare',
+            icon: 'compare',
+            label: t('Face à face', 'Head-to-head'),
+            desc: t('Quel modèle gagne, et de combien ?', 'Which model wins, by how much?'),
+            badge: t('Verdict', 'Verdict')
+          },
+          {
+            to: '/ensembles',
+            icon: 'ensemble',
+            label: t('Construire un ensemble', 'Build an ensemble'),
+            desc: t('Combinez plusieurs modèles', 'Combine several models')
+          }
+        ]
+      },
+      {
+        step: '03',
+        title: t('Essayer', 'Try it out'),
+        items: [
+          {
+            to: '/predict',
+            icon: 'predict',
+            label: t('Tester vos images', 'Test your images'),
+            desc: t('Vos photos → probabilités par classe', 'Your photos → per-class probabilities')
+          },
+          {
+            to: '/errors',
+            icon: 'errors',
+            label: t('Galerie des erreurs', 'Error gallery'),
+            desc: t('Les images de test ratées', 'Misclassified test images'),
+            disabled: !testConfigured,
+            disabledHint: t('Nécessite TEST_DIR dans .env', 'Needs TEST_DIR in .env')
+          }
+        ]
+      },
+      {
+        step: '04',
+        title: t('Comprendre', 'Understand'),
+        items: [
+          {
+            to: '/about',
+            icon: 'about',
+            label: t('Méthode & limites', 'Method & limits'),
+            desc: t('Données, définitions, précautions', 'Data, definitions, caveats')
+          }
+        ]
+      }
+    ],
+    [t, testConfigured]
+  )
+
+  const activeItem = useMemo(() => {
+    const flat = groups.flatMap((group) =>
+      group.items.map((item) => ({ ...item, groupTitle: group.title }))
+    )
+    return (
+      flat
+        .sort((a, b) => b.to.length - a.to.length)
+        .find((item) =>
+          item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to)
+        ) ?? flat[0]
+    )
+  }, [groups, location.pathname])
 
   const readyCount = weights?.ready?.length ?? 0
+  const champion = meta?.best_cv ?? null
 
   useEffect(() => {
-    document.title = `${current} · Leaf Lab`
-  }, [current])
+    document.title = `${activeItem?.label ?? 'Leaf Lab'} · Leaf Lab`
+  }, [activeItem])
 
   return (
     <TooltipProvider delayDuration={250}>
       <div className="min-h-screen bg-background">
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-sidebar-border lg:block">
-          <SidebarContent groups={groups} meta={meta} readyCount={readyCount} />
+        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[268px] border-r border-sidebar-border lg:block">
+          <SidebarContent
+            groups={groups}
+            meta={meta}
+            readyCount={readyCount}
+            champion={champion}
+          />
         </aside>
 
-        <div className="flex min-h-screen flex-col bg-muted/25 lg:pl-64">
-          <Topbar current={current} readyCount={readyCount} onOpenMenu={() => setMenuOpen(true)} />
+        <div className="flex min-h-screen flex-col bg-muted/25 lg:pl-[268px]">
+          <Topbar
+            current={activeItem?.label}
+            currentGroup={activeItem?.groupTitle}
+            readyCount={readyCount}
+            onOpenMenu={() => setMenuOpen(true)}
+          />
 
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
             <Routes>
               <Route path="/" element={<Overview meta={meta} />} />
               <Route path="/model" element={<ModelDetail />} />
-              <Route path="/lab" element={<Lab />} />
+              <Route path="/compare" element={<Lab defaultTab="pair" />} />
+              <Route path="/ensembles" element={<Lab defaultTab="ensemble" />} />
               <Route
                 path="/predict"
                 element={<Predict onWeightsChanged={loadWeights} />}
               />
               <Route path="/errors" element={<ErrorsPage meta={meta} />} />
               <Route path="/about" element={<About meta={meta} />} />
+
+              {/* Backwards-compatible aliases for the old route names */}
+              <Route path="/leaderboard" element={<Alias to="/" />} />
+              <Route path="/overview" element={<Alias to="/" />} />
+              <Route path="/results" element={<Alias to="/" />} />
+              <Route path="/models" element={<Alias to="/model" />} />
+              <Route path="/detail" element={<Alias to="/model" />} />
+              <Route path="/lab" element={<Alias to="/compare" />} />
+              <Route path="/comparison" element={<Alias to="/compare" />} />
+              <Route path="/test" element={<Alias to="/predict" />} />
+              <Route path="/inference" element={<Alias to="/predict" />} />
+              <Route path="/gallery" element={<Alias to="/errors" />} />
+              <Route path="/method" element={<Alias to="/about" />} />
+
               <Route path="*" element={<Overview meta={meta} />} />
             </Routes>
           </main>
@@ -121,6 +218,7 @@ export default function App() {
               groups={groups}
               meta={meta}
               readyCount={readyCount}
+              champion={champion}
               onNavigate={() => setMenuOpen(false)}
             />
           </SheetContent>
