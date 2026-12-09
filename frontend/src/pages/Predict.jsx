@@ -224,8 +224,8 @@ export default function Predict({ onWeightsChanged }) {
         eyebrow={t('03 · Essayer', '03 · Try it out')}
         title={t('Tester vos propres images', 'Test your own images')}
         description={t(
-          'Déposez une ou plusieurs photos de feuille. Chaque modèle renvoie une probabilité par classe, moyennée sur ses 5 plis.',
-          'Drop one or more leaf photos. Each model returns one probability per class, averaged over its 5 folds.'
+          'Déposez une ou plusieurs photos de feuille. Chaque modèle renvoie une probabilité par classe, moyennée sur ses 5 plis. Modèles entraînés sur 10 503 images augmentées (1 167 uniques × 9).',
+          'Drop one or more leaf photos. Each model returns one probability per class, averaged over its 5 folds. Models trained on 10,503 augmented images (1,167 unique × 9).'
         )}
         actions={
           <Badge

@@ -374,8 +374,8 @@ export default function ModelDetail() {
         eyebrow={t('01 · Explorer', '01 · Explore')}
         title={detail ? detail.name : t('Inspecter un modèle', 'Inspect a model')}
         description={t(
-          'Tous les graphiques d’un modèle : exactitude par pli, CV vs test, scores par classe, erreurs de confusion, courbes ROC et calibration.',
-          'Every chart for one model: per-fold accuracy, CV vs test, per-class scores, confusion errors, ROC and calibration curves.'
+          'Tous les graphiques d’un modèle : exactitude par pli, CV vs test, scores par classe, erreurs de confusion, courbes ROC et calibration. Données : 10 503 images augmentées (1 167 uniques), 5 plis, 128 images de test.',
+          'Every chart for one model: per-fold accuracy, CV vs test, per-class scores, confusion errors, ROC and calibration curves. Data: 10,503 augmented images (1,167 unique), 5 folds, 128 test images.'
         )}
         actions={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">

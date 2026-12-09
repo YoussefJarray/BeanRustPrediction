@@ -28,6 +28,40 @@ echo  ============================================================
 echo.
 
 REM ---------------------------------------------------------------------
+REM 0. Auto-detect results folder & create .env
+REM ---------------------------------------------------------------------
+echo  [setup] Detecting results folder...
+set "RESULTS_FOLDER="
+if exist "results\comparison_table.csv" (
+    set "RESULTS_FOLDER=%CD%\results"
+) else if exist "..\results\comparison_table.csv" (
+    set "RESULTS_FOLDER=%CD%\..\results"
+) else (
+    REM Search up to 3 levels up
+    for /d %%a in (..\..\results ..\..\..\results ..\..\..\..\results) do (
+        if exist "%%a\comparison_table.csv" if not defined RESULTS_FOLDER set "RESULTS_FOLDER=%%a"
+    )
+)
+
+if not defined RESULTS_FOLDER (
+    echo  [warn] results/comparison_table.csv not found next to run.bat.
+    echo          You can set RESULTS_DIR manually in .env later.
+) else (
+    echo  [ok] Found results folder: %RESULTS_FOLDER%
+    REM Create .env if missing, or update RESULTS_DIR
+    if not exist ".env" (
+        echo  [setup] Creating .env from .env.example...
+        copy /y ".env.example" ".env" >nul
+    )
+    REM Update RESULTS_DIR in .env (works for both Windows and Unix paths)
+    powershell -NoProfile -Command ^
+        "(Get-Content .env -Raw) -replace '(?m)^RESULTS_DIR=.*$', 'RESULTS_DIR=%RESULTS_FOLDER:\=\\%' | Set-Content .env -Encoding utf8" 2>nul
+    echo  [ok] .env updated with RESULTS_DIR=%RESULTS_FOLDER%
+)
+
+echo.
+
+REM ---------------------------------------------------------------------
 REM 1. Python
 REM ---------------------------------------------------------------------
 where python >nul 2>&1

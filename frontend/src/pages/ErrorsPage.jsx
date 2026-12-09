@@ -54,8 +54,8 @@ export default function ErrorsPage({ meta }) {
         eyebrow={t('03 · Essayer', '03 · Try it out')}
         title={t('Galerie des erreurs', 'Error gallery')}
         description={t(
-          'Les images de test ratées par un modèle, avec la vraie classe, la prédiction et le nombre d’autres modèles qui échouent aussi.',
-          'Test images a model gets wrong, with the true class, the prediction and how many other models fail too.'
+          'Les images de test ratées par un modèle, avec la vraie classe, la prédiction et le nombre d’autres modèles qui échouent aussi. Jeu de test : 128 images.',
+          'Test images a model gets wrong, with the true class, the prediction and how many other models fail too. Test set: 128 images.'
         )}
         actions={
           configured && models.length > 0 ? (

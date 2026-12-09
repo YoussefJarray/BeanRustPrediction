@@ -26,6 +26,8 @@ import config
 from data_store import (
     JOINT_KEY,
     LATE_FUSION,
+    N_AUGMENTED_IMAGES,
+    N_UNIQUE_IMAGES,
     SINGLE_MODELS,
     ResultsStore,
     combine_probs,
@@ -108,7 +110,9 @@ def meta():
         "results_dir": str(s.dir),
         "weights_dir": str(s.weights_dir),
         "classes": s.class_names,
-        "n_pooled": int(len(s.y)),
+        "n_pooled": int(len(s.y)),              # 1167 unique images (each appears once in 5-fold CV)
+        "n_augmented": N_AUGMENTED_IMAGES,      # 10503 training images after 9x augmentation
+        "n_unique": N_UNIQUE_IMAGES,            # 1167
         "n_test": int(len(s.y_test)),
         "n_folds": 5,
         "n_models": len(s.models),

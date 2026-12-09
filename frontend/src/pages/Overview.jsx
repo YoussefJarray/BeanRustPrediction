@@ -170,8 +170,8 @@ export default function Overview({ meta }) {
         eyebrow={t('01 · Explorer', '01 · Explore')}
         title={t('Classement des modèles', 'Model leaderboard')}
         description={t(
-          'Les 20 modèles comparés sur la même validation croisée à 5 plis (1 167 images) et le même jeu de test (128 images). Le classement suit l’exactitude CV — cliquez sur un modèle pour voir ses graphiques.',
-          'All 20 models on the same 5-fold cross-validation (1,167 images) and test set (128 images). Ranking follows CV accuracy — click a model to see its charts.'
+          'Les 20 modèles comparés sur la même validation croisée à 5 plis (10 503 images augmentées, 1 167 uniques) et le même jeu de test (128 images). Le classement suit l\'exactitude CV — cliquez sur un modèle pour voir ses graphiques.',
+          'All 20 models on the same 5-fold cross-validation (10,503 augmented images, 1,167 unique) and test set (128 images). Ranking follows CV accuracy — click a model to see its charts.'
         )}
         actions={
           <Button variant="outline" size="sm" onClick={() => navigate('/about')}>
@@ -262,9 +262,9 @@ export default function Overview({ meta }) {
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
-          label={t('Images regroupées', 'Pooled images')}
-          value={meta ? n(meta.n_pooled, 0) : '—'}
-          hint={t('origine + augmentations', 'originals + augmentations')}
+          label={t('Images d\'entraînement (augmentées)', 'Training images (augmented)')}
+          value={meta ? n(meta.n_augmented ?? meta.n_pooled, 0) : '—'}
+          hint={t('1 167 uniques × 9 augmentations', '1,167 unique × 9 augmentations')}
           icon={Database}
         />
         <StatTile

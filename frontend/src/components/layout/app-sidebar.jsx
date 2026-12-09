@@ -157,7 +157,7 @@ export function SidebarContent({ groups, meta, readyCount = 0, champion, onNavig
           )}
           {meta && (
             <p className="mt-1 text-[10px] text-muted-foreground/80">
-              {meta.n_models ?? '—'} {t('modèles', 'models')} · {meta.n_pooled} {t('images CV', 'CV images')} ·{' '}
+              {meta.n_models ?? '—'} {t('modèles', 'models')} · {meta.n_augmented ?? meta.n_pooled} {t('images (augm.)', 'images (augm.)')} ·{' '}
               {meta.n_test} test · {meta.n_folds} {t('plis', 'folds')}
             </p>
           )}

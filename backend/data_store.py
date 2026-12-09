@@ -54,6 +54,13 @@ PREDICTIONS_ONLY_PREFIXES = ("FeatExtract", "Early fusion", "Attention fusion", 
 Z_95 = 1.959963984540054
 ASSET_SUFFIX = re.compile(r"[^A-Za-z0-9+.\-]+")
 
+# Augmentation factor used during training (9x as per notebook)
+AUGMENTATION_FACTOR = 9
+# Original unique images in the pooled set (each appears once in 5-fold CV)
+N_UNIQUE_IMAGES = 1167
+# Total training images after augmentation: unique * augmentation factor
+N_AUGMENTED_IMAGES = N_UNIQUE_IMAGES * AUGMENTATION_FACTOR  # 10503
+
 
 # --------------------------------------------------------------------------
 # Small statistics helpers (also used by the API and the tests)

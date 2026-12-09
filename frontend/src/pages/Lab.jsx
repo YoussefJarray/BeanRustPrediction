@@ -412,8 +412,8 @@ export default function Lab({ defaultTab = 'pair' }) {
     pair: {
       title: t('Face à face : quel modèle gagne ?', 'Head-to-head: which model wins?'),
       description: t(
-        'Choisissez deux modèles : le verdict s’affiche en tête, avec la marge réelle et le test de McNemar exact sur les 1 167 prédictions hors-pli.',
-        'Pick two models: the verdict comes first, with the real margin and the exact McNemar test on the 1,167 out-of-fold predictions.'
+        'Choisissez deux modèles : le verdict s’affiche en tête, avec la marge réelle et le test de McNemar exact sur les 10 503 prédictions hors-pli (1 167 uniques × 9 augmentations).',
+        'Pick two models: the verdict comes first, with the real margin and the exact McNemar test on the 10,503 out-of-fold predictions (1,167 unique × 9 augmentations).'
       )
     },
     ensemble: {

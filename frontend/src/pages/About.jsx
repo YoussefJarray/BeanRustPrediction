@@ -108,8 +108,8 @@ export default function About({ meta }) {
         eyebrow={t('04 · Comprendre', '04 · Understand')}
         title={t('Méthode, définitions & limites', 'Method, definitions & limits')}
         description={t(
-          'Ce que fait le projet, en langage simple, et ce qu’il ne faut pas conclure des chiffres.',
-          'What the project does, in plain language, and what the numbers do not prove.'
+          'Ce que fait le projet : classification de 3 classes de feuilles de haricot (tache angulaire, rouille, saine) sur 10 503 images augmentées (1 167 uniques × 9), validation croisée 5 plis, 128 images de test. Ce qu’il ne faut pas conclure des chiffres.',
+          'What the project does: 3-class bean leaf classification (angular leaf spot, rust, healthy) on 10,503 augmented images (1,167 unique × 9), 5-fold CV, 128 test images. What the numbers do not prove.'
         )}
       />
 
